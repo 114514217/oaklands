@@ -1,0 +1,143 @@
+-- Oaklands Gift Transport Hub
+-- WindUI
+
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+
+-- =====================================
+-- 加载 WindUI
+-- =====================================
+
+local WindUI = loadstring(game:HttpGet(
+    "https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"
+))()
+
+local Window = WindUI:CreateWindow({
+    Title = "Oaklands | Gift Transport",
+    Icon = "gift",
+    Author = "Oaklands",
+    Folder = "Oaklands"
+})
+
+-- =====================================
+-- 创建礼物运输分页
+-- =====================================
+
+local GiftTab = Window:Tab({
+    Title = "礼物运输",
+    Icon = "gift"
+})
+
+-- =====================================
+-- 礼物运输目的地
+-- =====================================
+
+local GiftLocations = {
+    ["圣诞老人旁边"] = Vector3.new(304, 185, 993),
+    ["熔岩商店"] = Vector3.new(-2043, -209, 515),
+    ["蘑菇商店"] = Vector3.new(-2032, -386, 7033),
+    ["海盗船"] = Vector3.new(2126, -23, -1263),
+    ["天文台"] = Vector3.new(-7180, 1808, -3122),
+    ["河洞商店"] = Vector3.new(-2877, 175, 509)
+}
+
+-- =====================================
+-- 通用礼物运输函数
+-- =====================================
+
+local function TeleportGift(name)
+
+    local position = GiftLocations[name]
+
+    if not position then
+        WindUI:Notify({
+            Title = "传送失败",
+            Content = "未找到目的地坐标",
+            Duration = 3
+        })
+        return
+    end
+
+    local character = player.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+
+    if not root then
+        WindUI:Notify({
+            Title = "传送失败",
+            Content = "角色尚未加载",
+            Duration = 3
+        })
+        return
+    end
+
+    -- 使用原始坐标传送
+    root.CFrame = CFrame.new(position)
+
+    WindUI:Notify({
+        Title = "礼物运输",
+        Content = "已传送至：" .. name,
+        Duration = 3
+    })
+end
+
+-- =====================================
+-- 礼物运输界面
+-- =====================================
+
+GiftTab:Section({
+    Title = "🎁 礼物运输目的地"
+})
+
+GiftTab:Button({
+    Title = "🎅 圣诞老人旁边",
+    Callback = function()
+        TeleportGift("圣诞老人旁边")
+    end
+})
+
+GiftTab:Button({
+    Title = "🌋 熔岩商店",
+    Callback = function()
+        TeleportGift("熔岩商店")
+    end
+})
+
+GiftTab:Button({
+    Title = "🍄 蘑菇商店",
+    Callback = function()
+        TeleportGift("蘑菇商店")
+    end
+})
+
+GiftTab:Button({
+    Title = "🏴‍☠️ 海盗船",
+    Callback = function()
+        TeleportGift("海盗船")
+    end
+})
+
+GiftTab:Button({
+    Title = "🔭 天文台",
+    Callback = function()
+        TeleportGift("天文台")
+    end
+})
+
+GiftTab:Button({
+    Title = "🏞️ 河洞商店",
+    Callback = function()
+        TeleportGift("河洞商店")
+    end
+})
+
+-- =====================================
+-- 加载完成
+-- =====================================
+
+WindUI:Notify({
+    Title = "Oaklands Gift Transport",
+    Content = "礼物运输功能加载完成，共 6 个目的地",
+    Duration = 4
+})
+
+print("Oaklands Gift Transport Hub 加载完成")
