@@ -1,0 +1,789 @@
+--==================================================
+-- Oaklands Teleport Hub
+-- Full Edition | WindUI
+--==================================================
+
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+
+--==================================================
+-- 加载 WindUI
+--==================================================
+
+local WindUI = loadstring(game:HttpGet(
+    "https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"
+))()
+
+local Window = WindUI:CreateWindow({
+    Title = "Oaklands | Teleport Hub",
+    Icon = "paw-print",
+    Author = "Oaklands",
+    Folder = "Oaklands"
+})
+
+--==================================================
+-- 创建分页
+--==================================================
+
+local Tab = Window:Tab({
+    Title = "生物传送",
+    Icon = "paw-print"
+})
+
+local AreaTab = Window:Tab({
+    Title = "地区传送",
+    Icon = "map-pin"
+})
+
+local GiftTab = Window:Tab({
+    Title = "礼物运输",
+    Icon = "gift"
+})
+
+local ESPTab = Window:Tab({
+    Title = "透视",
+    Icon = "eye"
+})
+
+--==================================================
+-- NPC 设置
+--==================================================
+
+local NPCNames = {
+    "AxeDarkling",
+    "AxeLightDarkling",
+    "Flarkling_Pursue"
+}
+
+local NPCColors = {
+    AxeDarkling = Color3.fromRGB(0, 150, 255),
+    AxeLightDarkling = Color3.fromRGB(0, 255, 120),
+    Flarkling_Pursue = Color3.fromRGB(180, 80, 255)
+}
+
+local ESPEnabled = {
+    AxeDarkling = false,
+    AxeLightDarkling = false,
+    Flarkling_Pursue = false
+}
+
+local ESPObjects = {}
+
+local NameESPEnabled = false
+local NameESPObjects = {}
+
+local NameESPFontSize = 16
+
+local ColorPresets = {
+    ["蓝色"] = Color3.fromRGB(0, 150, 255),
+    ["绿色"] = Color3.fromRGB(0, 255, 120),
+    ["红色"] = Color3.fromRGB(255, 50, 50),
+    ["紫色"] = Color3.fromRGB(180, 80, 255),
+    ["黄色"] = Color3.fromRGB(255, 220, 0),
+    ["白色"] = Color3.fromRGB(255, 255, 255),
+    ["橙色"] = Color3.fromRGB(255, 140, 0),
+    ["粉色"] = Color3.fromRGB(255, 100, 200),
+    ["青色"] = Color3.fromRGB(0, 255, 255)
+}
+
+--==================================================
+-- 循环传送设置
+--==================================================
+
+local LoopTeleportEnabled = false
+local LoopTargetName = NPCNames[1]
+
+local LoopTeleportHeight = 15
+local LoopTeleportDelay = 0.15
+
+local LoopTeleportToken = 0
+
+--==================================================
+-- NPC 查找
+--==================================================
+
+local function FindTargets()
+    local targets = {}
+
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("Model")
+            and table.find(NPCNames, obj.Name) then
+
+            table.insert(targets, obj)
+        end
+    end
+
+    return targets
+end
+
+local function GetNPCPart(model)
+    if not model then
+        return nil
+    end
+
+    return model:FindFirstChild("Head", true)
+        or model.PrimaryPart
+        or model:FindFirstChildWhichIsA("BasePart", true)
+end
+
+--==================================================
+-- NPC 高亮系统
+--==================================================
+
+local function RemoveNPCESP(model)
+    local highlight = ESPObjects[model]
+
+    if highlight then
+        highlight:Destroy()
+        ESPObjects[model] = nil
+    end
+end
+
+local function RemoveAllNPCESP()
+    for model, highlight in pairs(ESPObjects) do
+        if highlight then
+            highlight:Destroy()
+        end
+
+        ESPObjects[model] = nil
+    end
+end
+
+local function AddNPCESP(model)
+    if not model or not model:IsA("Model") then
+        return
+    end
+
+    if not ESPEnabled[model.Name] then
+        return
+    end
+
+    local highlight = ESPObjects[model]
+
+    if not highlight then
+        highlight = Instance.new("Highlight")
+        highlight.Name = "StudioNPC_Highlight"
+        highlight.Adornee = model
+        highlight.Parent = model
+
+        ESPObjects[model] = highlight
+    end
+
+    highlight.FillColor = NPCColors[model.Name]
+    highlight.OutlineColor = Color3.new(1, 1, 1)
+
+    highlight.FillTransparency = 0.65
+    highlight.OutlineTransparency = 0
+end
+
+local function RefreshNPCESP()
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("Model") then
+            AddNPCESP(obj)
+        end
+    end
+
+    for model in pairs(ESPObjects) do
+        if not model.Parent or not ESPEnabled[model.Name] then
+            RemoveNPCESP(model)
+        end
+    end
+end
+
+--==================================================
+-- NPC 名称 ESP
+--==================================================
+
+local function RemoveNameESP(model)
+    local gui = NameESPObjects[model]
+
+    if gui then
+        gui:Destroy()
+        NameESPObjects[model] = nil
+    end
+end
+
+local function RemoveAllNameESP()
+    for model, gui in pairs(NameESPObjects) do
+        if gui then
+            gui:Destroy()
+        end
+
+        NameESPObjects[model] = nil
+    end
+end
+
+local function AddNameESP(model)
+    if not NameESPEnabled then
+        return
+    end
+
+    if not model or not model:IsA("Model") then
+        return
+    end
+
+    if not table.find(NPCNames, model.Name) then
+        return
+    end
+
+    local existing = NameESPObjects[model]
+
+    if existing then
+        local label = existing:FindFirstChild("NPCName")
+
+        if label then
+            label.TextColor3 = NPCColors[model.Name]
+            label.TextSize = NameESPFontSize
+        end
+
+        return
+    end
+
+    local part = GetNPCPart(model)
+
+    if not part then
+        return
+    end
+
+    local billboard = Instance.new("BillboardGui")
+
+    billboard.Name = "StudioNPC_NameESP"
+    billboard.Adornee = part
+    billboard.Size = UDim2.new(0, 200, 0, 40)
+    billboard.StudsOffset = Vector3.new(0, 3, 0)
+    billboard.AlwaysOnTop = true
+    billboard.MaxDistance = 100000
+    billboard.Parent = player:WaitForChild("PlayerGui")
+
+    local label = Instance.new("TextLabel")
+
+    label.Name = "NPCName"
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.BackgroundTransparency = 1
+    label.Text = model.Name
+    label.TextColor3 = NPCColors[model.Name]
+    label.TextStrokeColor3 = Color3.new(0, 0, 0)
+    label.TextStrokeTransparency = 0
+    label.TextScaled = false
+    label.TextSize = NameESPFontSize
+    label.Font = Enum.Font.GothamBold
+    label.Parent = billboard
+
+    NameESPObjects[model] = billboard
+end
+
+local function RefreshNameESP()
+    if not NameESPEnabled then
+        RemoveAllNameESP()
+        return
+    end
+
+    for _, model in ipairs(FindTargets()) do
+        AddNameESP(model)
+    end
+
+    for model in pairs(NameESPObjects) do
+        if not model.Parent then
+            RemoveNameESP(model)
+        end
+    end
+end
+
+--==================================================
+-- 透视界面
+--==================================================
+
+ESPTab:Section({
+    Title = "独立 NPC 高亮"
+})
+
+for _, name in ipairs(NPCNames) do
+    ESPTab:Toggle({
+        Title = name,
+        Default = false,
+
+        Callback = function(value)
+            ESPEnabled[name] = value
+            RefreshNPCESP()
+        end
+    })
+end
+
+ESPTab:Section({
+    Title = "全部控制"
+})
+
+ESPTab:Button({
+    Title = "开启全部高亮",
+
+    Callback = function()
+        for _, name in ipairs(NPCNames) do
+            ESPEnabled[name] = true
+        end
+
+        RefreshNPCESP()
+    end
+})
+
+ESPTab:Button({
+    Title = "关闭全部高亮",
+
+    Callback = function()
+        for _, name in ipairs(NPCNames) do
+            ESPEnabled[name] = false
+        end
+
+        RemoveAllNPCESP()
+    end
+})
+
+ESPTab:Button({
+    Title = "刷新 NPC",
+
+    Callback = function()
+        RefreshNPCESP()
+        RefreshNameESP()
+    end
+})
+
+--==================================================
+-- 名称 ESP 控制
+--==================================================
+
+ESPTab:Section({
+    Title = "生物名称 ESP"
+})
+
+ESPTab:Toggle({
+    Title = "显示生物头顶名称",
+    Default = false,
+
+    Callback = function(value)
+        NameESPEnabled = value
+
+        if value then
+            RefreshNameESP()
+        else
+            RemoveAllNameESP()
+        end
+    end
+})
+
+--==================================================
+-- 透视自定义
+--==================================================
+
+ESPTab:Section({
+    Title = "透视自定义"
+})
+
+local SelectedESPName = NPCNames[1]
+
+ESPTab:Dropdown({
+    Title = "选择需要修改的生物",
+    Values = NPCNames,
+    Value = SelectedESPName,
+
+    Callback = function(value)
+        SelectedESPName = value
+    end
+})
+
+local ColorNames = {}
+
+for name in pairs(ColorPresets) do
+    table.insert(ColorNames, name)
+end
+
+table.sort(ColorNames)
+
+ESPTab:Dropdown({
+    Title = "选择生物颜色",
+    Values = ColorNames,
+    Value = "蓝色",
+
+    Callback = function(value)
+        local color = ColorPresets[value]
+
+        if color then
+            NPCColors[SelectedESPName] = color
+
+            RefreshNPCESP()
+            RefreshNameESP()
+        end
+    end
+})
+
+ESPTab:Slider({
+    Title = "名称字体大小",
+    Value = {
+        Min = 10,
+        Max = 40,
+        Default = 16
+    },
+    Step = 1,
+
+    Callback = function(value)
+        NameESPFontSize = value
+        RefreshNameESP()
+    end
+})
+
+--==================================================
+-- 自动刷新 ESP
+--==================================================
+
+task.spawn(function()
+    while task.wait(2) do
+        RefreshNPCESP()
+        RefreshNameESP()
+    end
+end)
+
+--==================================================
+-- NPC 清理
+--==================================================
+
+workspace.DescendantRemoving:Connect(function(obj)
+    if ESPObjects[obj] then
+        RemoveNPCESP(obj)
+    end
+
+    if NameESPObjects[obj] then
+        RemoveNameESP(obj)
+    end
+end)
+
+--==================================================
+-- 单次生物传送
+--==================================================
+
+local function TeleportToCreature(name)
+    local target
+
+    for _, creature in ipairs(FindTargets()) do
+        if creature.Name == name then
+            target = creature
+            break
+        end
+    end
+
+    if not target then
+        WindUI:Notify({
+            Title = "未找到生物",
+            Content = name .. " 当前不存在",
+            Duration = 3
+        })
+
+        return
+    end
+
+    local part = GetNPCPart(target)
+
+    local character = player.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+
+    if not part or not root then
+        return
+    end
+
+    local height = name == "Flarkling_Pursue" and 30 or 15
+
+    root.CFrame = CFrame.new(
+        part.Position + Vector3.new(0, height, 0)
+    )
+end
+
+Tab:Section({
+    Title = "单次生物传送"
+})
+
+for _, name in ipairs(NPCNames) do
+    Tab:Button({
+        Title = "传送到 " .. name,
+
+        Callback = function()
+            TeleportToCreature(name)
+        end
+    })
+end
+
+Tab:Button({
+    Title = "刷新生物列表",
+
+    Callback = function()
+        local targets = FindTargets()
+        local names = {}
+
+        for _, target in ipairs(targets) do
+            table.insert(names, target.Name)
+        end
+
+        WindUI:Notify({
+            Title = "检测结果",
+            Content = #names > 0
+                and table.concat(names, ", ")
+                or "没有发现目标",
+            Duration = 4
+        })
+    end
+})
+
+--==================================================
+-- 指定生物循环传送
+--==================================================
+
+Tab:Section({
+    Title = "指定生物循环传送"
+})
+
+Tab:Dropdown({
+    Title = "选择循环传送目标",
+    Values = NPCNames,
+    Value = LoopTargetName,
+
+    Callback = function(value)
+        LoopTargetName = value
+    end
+})
+
+Tab:Slider({
+    Title = "传送高度",
+    Value = {
+        Min = 5,
+        Max = 100,
+        Default = 15
+    },
+    Step = 1,
+
+    Callback = function(value)
+        LoopTeleportHeight = value
+    end
+})
+
+Tab:Slider({
+    Title = "循环传送间隔",
+    Value = {
+        Min = 0.05,
+        Max = 2,
+        Default = 0.15
+    },
+    Step = 0.05,
+
+    Callback = function(value)
+        LoopTeleportDelay = value
+    end
+})
+
+Tab:Toggle({
+    Title = "开启指定生物循环传送",
+    Default = false,
+
+    Callback = function(value)
+        LoopTeleportEnabled = value
+        LoopTeleportToken = LoopTeleportToken + 1
+
+        local currentToken = LoopTeleportToken
+
+        if value then
+            WindUI:Notify({
+                Title = "循环传送",
+                Content = "目标：" .. LoopTargetName,
+                Duration = 3
+            })
+
+            task.spawn(function()
+                while LoopTeleportEnabled
+                    and currentToken == LoopTeleportToken do
+
+                    local target
+
+                    for _, creature in ipairs(FindTargets()) do
+                        if creature.Name == LoopTargetName then
+                            target = creature
+                            break
+                        end
+                    end
+
+                    if target and target.Parent then
+                        local part = GetNPCPart(target)
+
+                        local character = player.Character
+
+                        local root = character
+                            and character:FindFirstChild("HumanoidRootPart")
+
+                        if part and root and root.Parent then
+                            root.CFrame = CFrame.new(
+                                part.Position
+                                + Vector3.new(0, LoopTeleportHeight, 0)
+                            )
+                        end
+                    end
+
+                    task.wait(LoopTeleportDelay)
+                end
+            end)
+        else
+            WindUI:Notify({
+                Title = "循环传送",
+                Content = "已停止循环传送",
+                Duration = 3
+            })
+        end
+    end
+})
+
+--==================================================
+-- 地区传送
+--==================================================
+
+local Areas = {
+    ["矿井入口"] = Vector3.new(853.36, 1.13, -613.38),
+    ["橡木商店"] = Vector3.new(257.82, 33.42, -508.65),
+    ["出售中心"] = Vector3.new(-15.32, 35.98, -72.42),
+    ["萌芽商店"] = Vector3.new(1216.62, 7.45, 413.20),
+    ["废品回收中心"] = Vector3.new(1201.64, 25.92, 1049.07),
+    ["钓鱼商店"] = Vector3.new(354.52, 2.10, 1564.26),
+    ["高尔夫球岛"] = Vector3.new(2904, -11.61, -14.69),
+    ["开花商店"] = Vector3.new(1623.96, 336.31, 1153.13),
+    ["星星岛武器升级点"] = Vector3.new(4721.79, 269.32, -3497.23),
+    ["骷髅王入口"] = Vector3.new(3172.89, 107.78, -7532.68),
+    ["酸性之地"] = Vector3.new(4286.35, 288.79, -5812.66),
+    ["灯塔"] = Vector3.new(-4.75, 61.30, -3325.70),
+    ["激进木屋"] = Vector3.new(-1950.82, 23.81, -2080.56),
+    ["阿伦的自动物流公司"] = Vector3.new(-1557.19, 309.52, -1642.48),
+    ["河洞入口"] = Vector3.new(-1784.97, 199.32, -43.38),
+    ["河流商店"] = Vector3.new(-2932.43, 172.31, 500.60),
+    ["缆车A"] = Vector3.new(-4262.47, 899.88, -754.95),
+    ["缆车B"] = Vector3.new(-8018.78, 870.58, -2512.48),
+    ["天文台"] = Vector3.new(-7161.47, 1803.82, -3104.28),
+    ["研究所"] = Vector3.new(-8040.11, 97.25, 2782.86),
+    ["冰仙人掌"] = Vector3.new(-4216.47, 693.70, 6838.19),
+    ["道格的挖掘"] = Vector3.new(-3769.09, 300.43, 6358.02),
+    ["冰仙人掌雪山入口"] = Vector3.new(-2789.33, 301.65, 6384.19),
+    ["爆炸矿石山洞"] = Vector3.new(-1221.70, -502.94, 6927.15),
+    ["蘑菇洞"] = Vector3.new(-3195.57, -404.17, 5876.97),
+    ["光明商店"] = Vector3.new(-288.69, 52.96, 7111.26),
+    ["二元洞穴激活入口处"] = Vector3.new(346.82, 277.16, 8731.62),
+    ["二元洞穴入口"] = Vector3.new(840.50, 69.63, 9008.65),
+    ["日落日出入口"] = Vector3.new(-4.73, -129.96, 8879.09),
+    ["日出花朵生成处"] = Vector3.new(735.73, -331.88, 9032.51),
+    ["日落花朵生成处"] = Vector3.new(792.14, -346.05, 8693.08),
+    ["经典岛屿"] = Vector3.new(-5008.42, 63.33, 9059.78),
+    ["蘑菇商店"] = Vector3.new(-2032.25, -386.11, 7033.32),
+    ["熔岩商店"] = Vector3.new(-2043.18, -209.58, 515.12),
+    ["海盗船"] = Vector3.new(2118.43, -23.15, -1256.24),
+    ["灰烬洞穴"] = Vector3.new(-6.01, -271.70, -687.44),
+    ["岩浆洞穴"] = Vector3.new(-860.06, -374.71, -463.05),
+    ["岩浆洞穴虚空入口"] = Vector3.new(-2470.96, -708.85, -115.51),
+    ["虚空树"] = Vector3.new(1701.59, -1808.25, 1435.26),
+    ["彩虹木云朵"] = Vector3.new(-483.26, 5418.11, -99)
+}
+
+local AreaNames = {}
+
+for name in pairs(Areas) do
+    table.insert(AreaNames, name)
+end
+
+table.sort(AreaNames)
+
+local SelectedArea = AreaNames[1]
+
+AreaTab:Dropdown({
+    Title = "选择地区",
+    Values = AreaNames,
+    Value = SelectedArea,
+
+    Callback = function(value)
+        SelectedArea = value
+    end
+})
+
+AreaTab:Button({
+    Title = "传送到所选地区",
+
+    Callback = function()
+        local character = player.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+
+        if not root then
+            return
+        end
+
+        root.CFrame = CFrame.new(
+            Areas[SelectedArea] + Vector3.new(0, 30, 0)
+        )
+    end
+})
+
+AreaTab:Button({
+    Title = "查看地区数量",
+
+    Callback = function()
+        WindUI:Notify({
+            Title = "地区列表",
+            Content = "当前共有 " .. #AreaNames .. " 个地区",
+            Duration = 3
+        })
+    end
+})
+
+--==================================================
+-- 礼物运输
+--==================================================
+
+local GiftLocations = {
+    ["🎅 圣诞老人旁边"] = Vector3.new(304, 185, 993),
+    ["🌋 熔岩商店"] = Vector3.new(-2043, -209, 515),
+    ["🍄 蘑菇商店"] = Vector3.new(-2032, -386, 7033),
+    ["🏴‍☠️ 海盗船"] = Vector3.new(2126, -23, -1263),
+    ["🔭 天文台"] = Vector3.new(-7180, 1808, -3122),
+    ["💧 河洞商店"] = Vector3.new(-2877, 175, 509)
+}
+
+local function TeleportGift(name)
+    local position = GiftLocations[name]
+
+    local character = player.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+
+    if not position or not root then
+        return
+    end
+
+    root.CFrame = CFrame.new(position)
+
+    WindUI:Notify({
+        Title = "礼物运输",
+        Content = "已传送至：" .. name,
+        Duration = 3
+    })
+end
+
+GiftTab:Section({
+    Title = "礼物运输目的地"
+})
+
+for name in pairs(GiftLocations) do
+    GiftTab:Button({
+        Title = name,
+
+        Callback = function()
+            TeleportGift(name)
+        end
+    })
+end
+
+--==================================================
+-- 加载完成
+--==================================================
+
+WindUI:Notify({
+    Title = "Oaklands Teleport Hub",
+    Content = "全部功能加载完成",
+    Duration = 4
+})
+
+print("Oaklands Teleport Hub 加载完成")
