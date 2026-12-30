@@ -793,7 +793,7 @@ end
 
 WindUI:Notify({
     Title = "Oaklands Teleport Hub",
-    Content = "全部功能加载完成（含 Schmeebling）",
+    Content = "全部功能加载完成",
     Duration = 4
 })
 
