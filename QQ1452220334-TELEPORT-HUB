@@ -1,10 +1,13 @@
+
 --==================================================
 -- Oaklands Teleport Hub
 -- Full Edition | WindUI
 -- RainbowButterfly Gradient Edition
+-- Visual Edition
 --==================================================
 
 local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
 local player = Players.LocalPlayer
 
 --==================================================
@@ -44,6 +47,11 @@ local GiftTab = Window:Tab({
 local ESPTab = Window:Tab({
     Title = "透视",
     Icon = "eye"
+})
+
+local VisualTab = Window:Tab({
+    Title = "视觉",
+    Icon = "scan-eye"
 })
 
 --==================================================
@@ -921,15 +929,203 @@ for name in pairs(GiftLocations) do
 end
 
 --==================================================
+-- 🌙 视觉系统
+--==================================================
+
+local NightVisionEnabled = false
+local NoFogEnabled = false
+local NoShadowEnabled = false
+
+local NightVisionBrightness = 3
+
+-- 保存原始光照
+local OriginalBrightness = Lighting.Brightness
+local OriginalFogEnd = Lighting.FogEnd
+local OriginalGlobalShadows = Lighting.GlobalShadows
+local OriginalAmbient = Lighting.Ambient
+local OriginalOutdoorAmbient = Lighting.OutdoorAmbient
+
+--==================================================
+-- 夜视功能
+--==================================================
+
+local function UpdateNightVision()
+    if NightVisionEnabled then
+        Lighting.Brightness = NightVisionBrightness
+
+        Lighting.Ambient = Color3.fromRGB(
+            200, 200, 200
+        )
+
+        Lighting.OutdoorAmbient = Color3.fromRGB(
+            200, 200, 200
+        )
+    else
+        Lighting.Brightness = OriginalBrightness
+        Lighting.Ambient = OriginalAmbient
+        Lighting.OutdoorAmbient = OriginalOutdoorAmbient
+    end
+end
+
+--==================================================
+-- 去雾功能
+--==================================================
+
+local function UpdateNoFog()
+    if NoFogEnabled then
+        Lighting.FogEnd = 100000
+    else
+        Lighting.FogEnd = OriginalFogEnd
+    end
+end
+
+--==================================================
+-- 去阴影功能
+--==================================================
+
+local function UpdateNoShadow()
+    if NoShadowEnabled then
+        Lighting.GlobalShadows = false
+    else
+        Lighting.GlobalShadows = OriginalGlobalShadows
+    end
+end
+
+--==================================================
+-- 视觉 UI
+--==================================================
+
+VisualTab:Section({
+    Title = "🌙 夜视设置"
+})
+
+VisualTab:Toggle({
+    Title = "🌙 开启夜视",
+    Default = false,
+
+    Callback = function(value)
+        NightVisionEnabled = value
+
+        UpdateNightVision()
+
+        WindUI:Notify({
+            Title = "夜视系统",
+            Content = value
+                and "夜视已开启"
+                or "夜视已关闭",
+            Duration = 3
+        })
+    end
+})
+
+VisualTab:Slider({
+    Title = "☀️ 夜视亮度",
+
+    Value = {
+        Min = 1,
+        Max = 10,
+        Default = 3
+    },
+
+    Step = 1,
+
+    Callback = function(value)
+        NightVisionBrightness = value
+        UpdateNightVision()
+    end
+})
+
+--==================================================
+-- 去雾
+--==================================================
+
+VisualTab:Section({
+    Title = "🌫️ 环境效果"
+})
+
+VisualTab:Toggle({
+    Title = "🌫️ 开启去雾",
+    Default = false,
+
+    Callback = function(value)
+        NoFogEnabled = value
+
+        UpdateNoFog()
+
+        WindUI:Notify({
+            Title = "去雾设置",
+            Content = value
+                and "地图雾气已关闭"
+                or "地图雾气已恢复",
+            Duration = 3
+        })
+    end
+})
+
+--==================================================
+-- 去阴影
+--==================================================
+
+VisualTab:Toggle({
+    Title = "🌑 开启去阴影",
+    Default = false,
+
+    Callback = function(value)
+        NoShadowEnabled = value
+
+        UpdateNoShadow()
+
+        WindUI:Notify({
+            Title = "阴影设置",
+            Content = value
+                and "环境阴影已关闭"
+                or "环境阴影已恢复",
+            Duration = 3
+        })
+    end
+})
+
+--==================================================
+-- 一键关闭全部视觉效果
+--==================================================
+
+VisualTab:Section({
+    Title = "⚙️ 快捷控制"
+})
+
+VisualTab:Button({
+    Title = "🔄 关闭全部视觉效果",
+
+    Callback = function()
+        NightVisionEnabled = false
+        NoFogEnabled = false
+        NoShadowEnabled = false
+
+        UpdateNightVision()
+        UpdateNoFog()
+        UpdateNoShadow()
+
+        WindUI:Notify({
+            Title = "视觉系统",
+            Content = "全部视觉效果已关闭",
+            Duration = 3
+        })
+    end
+})
+
+--==================================================
 -- 加载完成
 --==================================================
 
 WindUI:Notify({
     Title = "Oaklands Teleport Hub",
-    Content = "加载完成！",
+    Content = "全部功能加载完成",
     Duration = 4
 })
 
 print("Oaklands Teleport Hub 加载完成")
 print("RainbowButterfly Gradient ESP 已加载")
 print("NPC 中文名称系统已加载")
+print("Night Vision 已加载")
+print("No Fog 已加载")
+print("No Shadow 已加载")
