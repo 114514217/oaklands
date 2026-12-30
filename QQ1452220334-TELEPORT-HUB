@@ -1,6 +1,8 @@
+
 --==================================================
 -- Oaklands Teleport Hub
 -- Full Edition | WindUI
+-- Schmeebling Edition
 --==================================================
 
 local Players = game:GetService("Players")
@@ -52,26 +54,28 @@ local ESPTab = Window:Tab({
 local NPCNames = {
     "AxeDarkling",
     "AxeLightDarkling",
-    "Flarkling_Pursue"
+    "Flarkling_Pursue",
+    "Schmeebling"
 }
 
 local NPCColors = {
     AxeDarkling = Color3.fromRGB(0, 150, 255),
     AxeLightDarkling = Color3.fromRGB(0, 255, 120),
-    Flarkling_Pursue = Color3.fromRGB(180, 80, 255)
+    Flarkling_Pursue = Color3.fromRGB(180, 80, 255),
+    Schmeebling = Color3.fromRGB(255, 220, 0)
 }
 
 local ESPEnabled = {
     AxeDarkling = false,
     AxeLightDarkling = false,
-    Flarkling_Pursue = false
+    Flarkling_Pursue = false,
+    Schmeebling = false
 }
 
 local ESPObjects = {}
 
 local NameESPEnabled = false
 local NameESPObjects = {}
-
 local NameESPFontSize = 16
 
 local ColorPresets = {
@@ -487,7 +491,14 @@ local function TeleportToCreature(name)
         return
     end
 
-    local height = name == "Flarkling_Pursue" and 30 or 15
+    local heights = {
+        AxeDarkling = 15,
+        AxeLightDarkling = 15,
+        Flarkling_Pursue = 30,
+        Schmeebling = 20
+    }
+
+    local height = heights[name] or 15
 
     root.CFrame = CFrame.new(
         part.Position + Vector3.new(0, height, 0)
@@ -782,7 +793,7 @@ end
 
 WindUI:Notify({
     Title = "Oaklands Teleport Hub",
-    Content = "全部功能加载完成",
+    Content = "全部功能加载完成（含 Schmeebling）",
     Duration = 4
 })
 
