@@ -1112,6 +1112,90 @@ VisualTab:Button({
         })
     end
 })
+--==================================================
+-- 🗑️ 删除菜单并关闭全部功能
+--==================================================
+
+local HubAlive = true
+
+local function CleanupHub()
+
+    if not HubAlive then
+        return
+    end
+
+    HubAlive = false
+
+    -- 停止循环传送
+    LoopTeleportEnabled = false
+    LoopTeleportToken = LoopTeleportToken + 1
+
+    -- 关闭全部 NPC 高亮
+    for _, name in ipairs(NPCNames) do
+        ESPEnabled[name] = false
+    end
+
+    RemoveAllNPCESP()
+
+    -- 关闭名称 ESP
+    NameESPEnabled = false
+    RemoveAllNameESP()
+
+    -- 停止彩虹渐变
+    RainbowButterflyGradient = false
+
+    -- 恢复视觉设置
+    NightVisionEnabled = false
+    NoFogEnabled = false
+    NoShadowEnabled = false
+
+    UpdateNightVision()
+    UpdateNoFog()
+    UpdateNoShadow()
+
+    print("Oaklands Hub: 所有功能已清理")
+end
+
+--==================================================
+-- 删除菜单按钮
+--==================================================
+
+VisualTab:Section({
+    Title = "🗑️ 菜单管理"
+})
+
+VisualTab:Button({
+    Title = "🗑️ 删除菜单并关闭全部功能",
+
+    Callback = function()
+
+        CleanupHub()
+
+        if Window then
+            if type(Window.Destroy) == "function" then
+                Window:Destroy()
+            elseif type(Window.Close) == "function" then
+                Window:Close()
+            end
+        end
+
+    end
+})
+
+--==================================================
+-- 后台任务停止条件
+--==================================================
+
+-- 彩虹渐变循环：
+-- while HubAlive and task.wait(0.05) do
+
+-- 自动刷新循环：
+-- while HubAlive and task.wait(2) do
+
+-- 循环传送：
+-- while HubAlive
+-- and LoopTeleportEnabled
+-- and currentToken == LoopTeleportToken do
 
 --==================================================
 -- 加载完成
