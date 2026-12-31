@@ -63,7 +63,8 @@ local NPCNames = {
     "AxeLightDarkling",
     "Flarkling_Pursue",
     "Schmeebling",
-    "RainbowButterfly"
+    "RainbowButterfly",
+    "PurpleStar"
 }
 
 local NPCDisplayNames = {
@@ -72,6 +73,7 @@ local NPCDisplayNames = {
     Flarkling_Pursue = "烟头叔叔",
     Schmeebling = "毛球",
     RainbowButterfly = "彩虹蝴蝶"
+    PurpleStar = "紫色星星"
 }
 
 local function GetOriginalName(displayName)
@@ -94,6 +96,7 @@ local NPCColors = {
     Flarkling_Pursue = Color3.fromRGB(180, 80, 255),
     Schmeebling = Color3.fromRGB(255, 220, 0),
     RainbowButterfly = Color3.fromRGB(255, 80, 200)
+    PurpleStar = Color3.fromRGB(180, 80, 255)
 }
 
 local ESPEnabled = {
@@ -102,6 +105,7 @@ local ESPEnabled = {
     Flarkling_Pursue = false,
     Schmeebling = false,
     RainbowButterfly = false
+    PurpleStar = false
 }
 
 local ESPObjects = {}
