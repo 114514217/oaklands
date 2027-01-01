@@ -1570,7 +1570,7 @@ end
 
 WindUI:Notify({
     Title = "Oaklands Teleport Hub",
-    Content = "全部功能加载完成",
+    Content = "所有功能加载完成",
     Duration = 4
 })
 
