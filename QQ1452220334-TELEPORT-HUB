@@ -1016,4 +1016,573 @@ VisualTab:Button({
 
 --==================================================
 -- Velocity 飞行核心
---=================
+--==================================================
+
+local FlyEnabled = false
+local FlySpeed = 50
+local FlyBV = nil
+local FlyBG = nil
+local FlyConnection = nil
+
+local FlyInput = { up = false, down = false }
+
+local function ResetFlyInput()
+    FlyInput.up = false
+    FlyInput.down = false
+end
+
+local function StopFly()
+    FlyEnabled = false
+    ResetFlyInput()
+    if FlyConnection then
+        FlyConnection:Disconnect()
+        FlyConnection = nil
+    end
+    if FlyBV then FlyBV:Destroy(); FlyBV = nil end
+    if FlyBG then FlyBG:Destroy(); FlyBG = nil end
+
+    local character = player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if humanoid then humanoid.PlatformStand = false end
+end
+
+local function StartFly()
+    local character = player.Character
+    if not character then return false end
+
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if not hrp or not humanoid then return false end
+
+    StopFly()
+
+    local bv = Instance.new("BodyVelocity")
+    bv.Name = "V_" .. tostring(math.random(1000000, 9999999))
+    bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+    bv.Velocity = Vector3.zero
+    bv.P = 1250
+    bv.Parent = hrp
+
+    local bg = Instance.new("BodyGyro")
+    bg.Name = "G_" .. tostring(math.random(1000000, 9999999))
+    bg.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+    bg.P = 9e4
+    bg.CFrame = hrp.CFrame
+    bg.Parent = hrp
+
+    FlyBV = bv
+    FlyBG = bg
+    FlyEnabled = true
+    humanoid.PlatformStand = true
+
+    FlyConnection = RunService.Heartbeat:Connect(function()
+        if not FlyEnabled or not FlyBV or not FlyBV.Parent then return end
+        if not hrp.Parent or not humanoid.Parent then
+            StopFly()
+            return
+        end
+
+        local camera = workspace.CurrentCamera
+        if not camera then return end
+
+        local cf = camera.CFrame
+        local camLook = cf.LookVector
+        local camRight = cf.RightVector
+
+        local camLookH = Vector3.new(camLook.X, 0, camLook.Z)
+        local camRightH = Vector3.new(camRight.X, 0, camRight.Z)
+        if camLookH.Magnitude > 0 then camLookH = camLookH.Unit end
+        if camRightH.Magnitude > 0 then camRightH = camRightH.Unit end
+
+        local fwd, right = 0, 0
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then fwd = fwd + 1 end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then fwd = fwd - 1 end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then right = right + 1 end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then right = right - 1 end
+
+        if fwd == 0 and right == 0 then
+            local md = humanoid.MoveDirection
+            if md.Magnitude > 0 then
+                fwd = md:Dot(camLookH)
+                right = md:Dot(camRightH)
+            end
+        end
+
+        local moveVec = camLook * fwd + camRight * right
+        if moveVec.Magnitude > 0 then
+            moveVec = moveVec.Unit * FlySpeed
+        end
+
+        local vert = 0
+        if FlyInput.up or UserInputService:IsKeyDown(Enum.KeyCode.Space) then vert = vert + 1 end
+        if FlyInput.down or UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then vert = vert - 1 end
+
+        local vel = moveVec + Vector3.new(0, vert * FlySpeed, 0)
+        if vel.Magnitude > FlySpeed then
+            vel = vel.Unit * FlySpeed
+        end
+        FlyBV.Velocity = vel
+
+        hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + camLook)
+        FlyBG.CFrame = hrp.CFrame
+    end)
+
+    return true
+end
+
+player.CharacterAdded:Connect(function()
+    if FlyEnabled then StopFly() end
+end)
+
+--==================================================
+-- 飞行面板（fly v4 + 严格单指拖动）
+--==================================================
+
+local FlyGuiRef = nil
+
+local function CreateFlyGui()
+    if FlyGuiRef and FlyGuiRef.Parent then
+        FlyGuiRef:Destroy()
+        FlyGuiRef = nil
+    end
+    local oldGui = player:WaitForChild("PlayerGui"):FindFirstChild("main")
+    if oldGui then oldGui:Destroy() end
+
+    local main = Instance.new("ScreenGui")
+    local Frame = Instance.new("Frame")
+    local up = Instance.new("TextButton")
+    local down = Instance.new("TextButton")
+    local onof = Instance.new("TextButton")
+    local TextLabel = Instance.new("TextLabel")
+    local plus = Instance.new("TextButton")
+    local speed = Instance.new("TextBox")
+    local mine = Instance.new("TextButton")
+    local closebutton = Instance.new("TextButton")
+    local mini = Instance.new("TextButton")
+    local mini2 = Instance.new("TextButton")
+
+    main.Name = "main"
+    main.Parent = player:WaitForChild("PlayerGui")
+    main.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    main.ResetOnSpawn = false
+    main.IgnoreGuiInset = true
+    FlyGuiRef = main
+
+    Frame.Parent = main
+    Frame.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    Frame.BorderColor3 = Color3.fromRGB(103, 221, 213)
+    Frame.Position = UDim2.new(0.100320168, 0, 0.379746825, 0)
+    Frame.Size = UDim2.new(0, 190, 0, 57)
+    Frame.Active = true
+    Frame.Draggable = false
+
+    up.Name = "up"
+    up.Parent = Frame
+    up.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    up.Size = UDim2.new(0, 44, 0, 28)
+    up.Font = Enum.Font.SourceSans
+    up.Text = "up"
+    up.TextColor3 = Color3.fromRGB(0, 0, 0)
+    up.TextSize = 14
+
+    down.Name = "down"
+    down.Parent = Frame
+    down.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    down.Position = UDim2.new(0, 0, 0.491228074, 0)
+    down.Size = UDim2.new(0, 44, 0, 28)
+    down.Font = Enum.Font.SourceSans
+    down.Text = "down"
+    down.TextColor3 = Color3.fromRGB(0, 0, 0)
+    down.TextSize = 14
+
+    onof.Name = "onof"
+    onof.Parent = Frame
+    onof.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    onof.Position = UDim2.new(0.702823281, 0, 0.491228074, 0)
+    onof.Size = UDim2.new(0, 56, 0, 28)
+    onof.Font = Enum.Font.SourceSans
+    onof.Text = "fly"
+    onof.TextColor3 = Color3.fromRGB(0, 0, 0)
+    onof.TextSize = 14
+
+    TextLabel.Parent = Frame
+    TextLabel.BackgroundColor3 = Color3.fromRGB(242, 60, 255)
+    TextLabel.Position = UDim2.new(0.469327301, 0, 0, 0)
+    TextLabel.Size = UDim2.new(0, 100, 0, 28)
+    TextLabel.Font = Enum.Font.SourceSans
+    TextLabel.Text = "fly v4"
+    TextLabel.TextColor3 = Color3.fromRGB(0, 0, 0)
+    TextLabel.TextScaled = true
+    TextLabel.TextSize = 14
+    TextLabel.TextWrapped = true
+
+    plus.Name = "plus"
+    plus.Parent = Frame
+    plus.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    plus.Position = UDim2.new(0.231578946, 0, 0, 0)
+    plus.Size = UDim2.new(0, 45, 0, 28)
+    plus.Font = Enum.Font.SourceSans
+    plus.Text = "+"
+    plus.TextColor3 = Color3.fromRGB(0, 0, 0)
+    plus.TextScaled = true
+    plus.TextSize = 14
+    plus.TextWrapped = true
+
+    speed.Name = "speed"
+    speed.Parent = Frame
+    speed.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    speed.Position = UDim2.new(0.468421042, 0, 0.491228074, 0)
+    speed.Size = UDim2.new(0, 44, 0, 28)
+    speed.Font = Enum.Font.SourceSans
+    speed.Text = tostring(FlySpeed)
+    speed.TextColor3 = Color3.fromRGB(0, 0, 0)
+    speed.TextScaled = true
+    speed.TextSize = 14
+    speed.TextWrapped = true
+    speed.ClearTextOnFocus = false
+    speed.PlaceholderText = "速度"
+
+    mine.Name = "mine"
+    mine.Parent = Frame
+    mine.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    mine.Position = UDim2.new(0.231578946, 0, 0.491228074, 0)
+    mine.Size = UDim2.new(0, 45, 0, 29)
+    mine.Font = Enum.Font.SourceSans
+    mine.Text = "-"
+    mine.TextColor3 = Color3.fromRGB(0, 0, 0)
+    mine.TextScaled = true
+    mine.TextSize = 14
+    mine.TextWrapped = true
+
+    closebutton.Name = "Close"
+    closebutton.Parent = Frame
+    closebutton.BackgroundColor3 = Color3.fromRGB(225, 25, 0)
+    closebutton.Font = Enum.Font.SourceSans
+    closebutton.Size = UDim2.new(0, 45, 0, 28)
+    closebutton.Text = "X"
+    closebutton.TextSize = 30
+    closebutton.TextColor3 = Color3.fromRGB(0, 0, 0)
+    closebutton.Position = UDim2.new(0, 0, -1, 27)
+
+    mini.Name = "minimize"
+    mini.Parent = Frame
+    mini.BackgroundColor3 = Color3.fromRGB(192, 150, 230)
+    mini.Font = Enum.Font.SourceSans
+    mini.Size = UDim2.new(0, 45, 0, 28)
+    mini.Text = "T"
+    mini.TextSize = 30
+    mini.TextColor3 = Color3.fromRGB(0, 0, 0)
+    mini.Position = UDim2.new(0, 44, -1, 27)
+
+    mini2.Name = "minimize2"
+    mini2.Parent = Frame
+    mini2.BackgroundColor3 = Color3.fromRGB(192, 150, 230)
+    mini2.Font = Enum.Font.SourceSans
+    mini2.Size = UDim2.new(0, 45, 0, 28)
+    mini2.Text = "T"
+    mini2.TextSize = 30
+    mini2.TextColor3 = Color3.fromRGB(0, 0, 0)
+    mini2.Position = UDim2.new(0, 44, -1, 57)
+    mini2.Visible = false
+
+    -- 【修复】严格单指拖动：锁定 activeInput 对象本身
+    local dragging = false
+    local activeInput = nil
+    local dragStart = nil
+    local startPos = nil
+
+    local function endDrag(input)
+        if activeInput and input == activeInput then
+            dragging = false
+            activeInput = nil
+        end
+    end
+
+    TextLabel.InputBegan:Connect(function(input)
+        if dragging then return end
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            activeInput = input
+            dragStart = input.Position
+            startPos = Frame.Position
+
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    endDrag(input)
+                end
+            end)
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if not dragging or input ~= activeInput then return end
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch then
+            local delta = input.Position - dragStart
+            Frame.Position = UDim2.new(
+                startPos.X.Scale, startPos.X.Offset + delta.X,
+                startPos.Y.Scale, startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+
+    -- 飞行开关
+    onof.MouseButton1Click:Connect(function()
+        if FlyEnabled then
+            StopFly()
+        else
+            StartFly()
+        end
+    end)
+
+    -- 升空
+    up.MouseButton1Down:Connect(function()
+        FlyInput.up = true
+        local character = player.Character
+        if character then
+            local hrp = character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                hrp.CFrame = hrp.CFrame * CFrame.new(0, 1, 0)
+            end
+        end
+    end)
+    up.MouseButton1Up:Connect(function() FlyInput.up = false end)
+    up.MouseLeave:Connect(function() FlyInput.up = false end)
+
+    -- 降落
+    down.MouseButton1Down:Connect(function()
+        FlyInput.down = true
+        local character = player.Character
+        if character then
+            local hrp = character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                hrp.CFrame = hrp.CFrame * CFrame.new(0, -1, 0)
+            end
+        end
+    end)
+    down.MouseButton1Up:Connect(function() FlyInput.down = false end)
+    down.MouseLeave:Connect(function() FlyInput.down = false end)
+
+    -- 加速
+    plus.MouseButton1Click:Connect(function()
+        if FlySpeed < 500 then
+            FlySpeed = FlySpeed + 10
+            speed.Text = tostring(FlySpeed)
+        end
+    end)
+
+    -- 减速
+    mine.MouseButton1Click:Connect(function()
+        if FlySpeed > 10 then
+            FlySpeed = FlySpeed - 10
+            speed.Text = tostring(FlySpeed)
+        else
+            speed.Text = "10"
+            task.wait(0.5)
+            speed.Text = tostring(FlySpeed)
+        end
+    end)
+
+    -- 速度输入
+    speed.FocusLost:Connect(function()
+        local num = tonumber(speed.Text)
+        if num then
+            num = math.clamp(num, 10, 500)
+            FlySpeed = num
+            speed.Text = tostring(num)
+        else
+            speed.Text = tostring(FlySpeed)
+        end
+    end)
+
+    -- 关闭
+    closebutton.MouseButton1Click:Connect(function()
+        if FlyEnabled then StopFly() end
+        main:Destroy()
+        FlyGuiRef = nil
+    end)
+
+    -- 缩起：保留 [X][T 展开][fly v4]，Frame 压成 0 高
+    mini.MouseButton1Click:Connect(function()
+        up.Visible = false
+        down.Visible = false
+        onof.Visible = false
+        plus.Visible = false
+        speed.Visible = false
+        mine.Visible = false
+        mini.Visible = false
+        mini2.Visible = true
+
+        TextLabel.Visible = true
+
+        closebutton.Position = UDim2.new(0, 0, -1, 27)
+        mini2.Position = UDim2.new(0, 44, -1, 27)
+        TextLabel.Position = UDim2.new(0, 89, -1, 27)
+        TextLabel.Size = UDim2.new(0, 100, 0, 28)
+
+        Frame.BackgroundTransparency = 1
+        Frame.Size = UDim2.new(0, 190, 0, 0)
+    end)
+
+    -- 展开：恢复原布局与尺寸
+    mini2.MouseButton1Click:Connect(function()
+        up.Visible = true
+        down.Visible = true
+        onof.Visible = true
+        plus.Visible = true
+        speed.Visible = true
+        mine.Visible = true
+        mini.Visible = true
+        mini2.Visible = false
+
+        TextLabel.Position = UDim2.new(0.469327301, 0, 0, 0)
+        TextLabel.Size = UDim2.new(0, 100, 0, 28)
+
+        closebutton.Position = UDim2.new(0, 0, -1, 27)
+
+        Frame.BackgroundTransparency = 0
+        Frame.Size = UDim2.new(0, 190, 0, 57)
+    end)
+
+    return main
+end
+
+--==================================================
+-- 脚本分页 UI
+--==================================================
+
+ScriptTab:Section({ Title = "🕊️ Velocity 飞行" })
+
+ScriptTab:Button({
+    Title = "📱 打开飞行面板",
+    Callback = function() CreateFlyGui() end
+})
+
+ScriptTab:Button({
+    Title = "❌ 关闭飞行面板",
+    Callback = function()
+        if FlyGuiRef and FlyGuiRef.Parent then
+            FlyGuiRef:Destroy()
+            FlyGuiRef = nil
+        end
+        if FlyEnabled then StopFly() end
+    end
+})
+
+--==================================================
+-- 关闭弹窗时自动关闭所有功能
+--==================================================
+
+local function ShutdownAllFeatures()
+    for _, name in ipairs(NPCNames) do ESPEnabled[name] = false end
+    NameESPEnabled = false
+    RemoveAllNameESP()
+    HighlightESPEnabled = false
+    RemoveAllHighlightESP()
+    RainbowButterflyGradient = false
+    LoopTeleportEnabled = false
+    LoopTeleportToken = LoopTeleportToken + 1
+    PlayerLoopEnabled = false
+    PlayerLoopToken = PlayerLoopToken + 1
+    NoFogEnabled = false
+    NoShadowEnabled = false
+    UpdateNoFog()
+    UpdateNoShadow()
+    if FlyEnabled then StopFly() end
+    if FlyGuiRef and FlyGuiRef.Parent then
+        FlyGuiRef:Destroy()
+        FlyGuiRef = nil
+    end
+    FlarklingAlertedSet = {}
+    WindUI:Notify({
+        Title = "已关闭弹窗",
+        Content = "所有功能已自动关闭",
+        Duration = 3
+    })
+end
+
+local closeBound = false
+
+local function TryBindWindowClose()
+    if closeBound then return true end
+
+    if type(Window.OnClose) == "function" then
+        Window.OnClose(function() ShutdownAllFeatures() end)
+        closeBound = true
+        return true
+    end
+
+    local ok = pcall(function()
+        Window:OnClose(function() ShutdownAllFeatures() end)
+    end)
+    if ok then
+        closeBound = true
+        return true
+    end
+
+    if type(Window.OnDestroy) == "function" then
+        Window.OnDestroy(function() ShutdownAllFeatures() end)
+        closeBound = true
+        return true
+    end
+
+    if type(Window.Close) == "function" then
+        local origClose = Window.Close
+        Window.Close = function(...)
+            ShutdownAllFeatures()
+            return origClose(...)
+        end
+        closeBound = true
+        return true
+    end
+
+    return false
+end
+
+if not TryBindWindowClose() then
+    task.spawn(function()
+        local guiParent = player:WaitForChild("PlayerGui")
+        local w = 0
+        while w < 100 do
+            w = w + 1
+            local screenGui = guiParent:FindFirstChild("WindUI")
+            if screenGui then
+                screenGui.AncestryChanged:Connect(function()
+                    if not screenGui.Parent then ShutdownAllFeatures() end
+                end)
+                if screenGui:IsA("ScreenGui") then
+                    screenGui:GetPropertyChangedSignal("Enabled"):Connect(function()
+                        if not screenGui.Enabled then ShutdownAllFeatures() end
+                    end)
+                end
+                closeBound = true
+                break
+            end
+            task.wait(0.1)
+        end
+    end)
+end
+
+--==================================================
+-- 加载完成
+--==================================================
+
+WindUI:Notify({
+    Title = "Oaklands Teleport Hub",
+    Content = "全部功能加载完成",
+    Duration = 4
+})
+
+print("Oaklands Teleport Hub (WindUI) 加载完成")
+print("烟头叔叔来袭提醒已开启")
+print("RainbowButterfly Gradient ESP 已加载")
+print("GoldenButterfly ESP 已加载")
+print("LightDarkling / Darkling(合并) ESP 已加载")
+print("Highlight ESP 已加载（透明度可调）")
+print("传送 PivotTo 修复版已加载")
+print("fly v4 飞行面板已加载（严格单指拖动）")
+print("玩家传送（实时刷新）已加载")
+print("No Fog 已加载")
+print("No Shadow 已加载")
+print("关闭弹窗自动关闭功能已加载")
