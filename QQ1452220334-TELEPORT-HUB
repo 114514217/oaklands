@@ -1,7 +1,7 @@
 --==================================================
 -- Oaklands Teleport Hub
 -- WindUI Edition
--- fly v4
+-- fly v4 + 严格单指拖动 + 收起 0 高
 --==================================================
 
 local Players = game:GetService("Players")
