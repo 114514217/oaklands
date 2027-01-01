@@ -1,7 +1,7 @@
 --==================================================
 -- Oaklands Teleport Hub
 -- WindUI Edition
--- fly v4 + 严格单指拖动 + 收起 0 高
+-- fly v4 + 头顶升降 + 微穿墙 + 地区/礼物渐变传送
 --==================================================
 
 local Players = game:GetService("Players")
@@ -36,6 +36,59 @@ local PlayerTab = Window:Tab({ Title = "玩家传送", Icon = "users" })
 local ESPTab = Window:Tab({ Title = "透视", Icon = "eye" })
 local VisualTab = Window:Tab({ Title = "视觉", Icon = "scan-eye" })
 local ScriptTab = Window:Tab({ Title = "脚本", Icon = "file-code" })
+
+--==================================================
+-- 地区坐标表
+--==================================================
+
+local Areas = {
+    ["矿井入口"] = Vector3.new(853.36, 1.13, -613.38),
+    ["橡木商店"] = Vector3.new(257.82, 33.42, -508.65),
+    ["出售中心"] = Vector3.new(-15.32, 35.98, -72.42),
+    ["萌芽商店"] = Vector3.new(1216.62, 7.45, 413.20),
+    ["废品回收中心"] = Vector3.new(1201.64, 25.92, 1049.07),
+    ["钓鱼商店"] = Vector3.new(354.52, 2.10, 1564.26),
+    ["高尔夫球岛"] = Vector3.new(2904, -11.61, -14.69),
+    ["开花商店"] = Vector3.new(1623.96, 336.31, 1153.13),
+    ["星星岛武器升级点"] = Vector3.new(4721.79, 269.32, -3497.23),
+    ["骷髅王入口"] = Vector3.new(3172.89, 107.78, -7532.68),
+    ["酸性之地"] = Vector3.new(4286.35, 288.79, -5812.66),
+    ["灯塔"] = Vector3.new(-4.75, 61.30, -3325.70),
+    ["激进木屋"] = Vector3.new(-1950.82, 23.81, -2080.56),
+    ["阿伦的自动物流公司"] = Vector3.new(-1557.19, 309.52, -1642.48),
+    ["河洞入口"] = Vector3.new(-1784.97, 199.32, -43.38),
+    ["河流商店"] = Vector3.new(-2932.43, 172.31, 500.60),
+    ["缆车A"] = Vector3.new(-4262.47, 899.88, -754.95),
+    ["缆车B"] = Vector3.new(-8018.78, 870.58, -2512.48),
+    ["天文台"] = Vector3.new(-7161.47, 1803.82, -3104.28),
+    ["研究所"] = Vector3.new(-8040.11, 97.25, 2782.86),
+    ["冰仙人掌"] = Vector3.new(-4216.47, 693.70, 6838.19),
+    ["道格的挖掘"] = Vector3.new(-3769.09, 300.43, 6358.02),
+    ["冰仙人掌雪山入口"] = Vector3.new(-2789.33, 301.65, 6384.19),
+    ["爆炸矿石山洞"] = Vector3.new(-1221.70, -502.94, 6927.15),
+    ["蘑菇洞"] = Vector3.new(-3195.57, -404.17, 5876.97),
+    ["光明商店"] = Vector3.new(-288.69, 52.96, 7111.26),
+    ["二元洞穴激活入口处"] = Vector3.new(346.82, 277.16, 8731.62),
+    ["二元洞穴入口"] = Vector3.new(840.50, 69.63, 9008.65),
+    ["日落日出入口"] = Vector3.new(-4.73, -129.96, 8879.09),
+    ["日出花朵生成处"] = Vector3.new(735.73, -331.88, 9032.51),
+    ["日落花朵生成处"] = Vector3.new(792.14, -346.05, 8693.08),
+    ["经典岛屿"] = Vector3.new(-5008.42, 63.33, 9059.78),
+    ["蘑菇商店"] = Vector3.new(-2032.25, -386.11, 7033.32),
+    ["熔岩商店"] = Vector3.new(-2043.18, -209.58, 515.12),
+    ["海盗船"] = Vector3.new(2118.43, -23.15, -1256.24),
+    ["灰烬洞穴"] = Vector3.new(-6.01, -271.70, -687.44),
+    ["岩浆洞穴"] = Vector3.new(-860.06, -374.71, -463.05),
+    ["岩浆洞穴虚空入口"] = Vector3.new(-2470.96, -708.85, -115.51),
+    ["虚空树"] = Vector3.new(1701.59, -1808.25, 1435.26),
+    ["彩虹木云朵"] = Vector3.new(-483.26, 5418.11, -99)
+}
+
+local AreaNames = {}
+for name in pairs(Areas) do table.insert(AreaNames, name) end
+table.sort(AreaNames)
+
+local SelectedArea = AreaNames[1]
 
 --==================================================
 -- NPC 设置
@@ -554,7 +607,7 @@ workspace.DescendantRemoving:Connect(function(obj)
 end)
 
 --==================================================
--- 传送
+-- 传送辅助 + 渐变传送
 --==================================================
 
 local function TeleportCharacterTo(cframe)
@@ -565,6 +618,38 @@ local function TeleportCharacterTo(cframe)
     if not hrp or not humanoid then return false end
     character:PivotTo(cframe)
     humanoid:ChangeState(Enum.HumanoidStateType.Landed)
+    return true
+end
+
+local SMOOTH_TELEPORT_TIME = 0.6
+
+local function TeleportCharacterSmooth(targetPos)
+    local character = player.Character
+    if not character then return false end
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if not hrp or not humanoid then return false end
+
+    local startCF = character:GetPivot()
+    local targetCF = CFrame.new(targetPos)
+
+    local startTime = tick()
+    task.spawn(function()
+        while character.Parent do
+            local elapsed = tick() - startTime
+            local alpha = math.clamp(elapsed / SMOOTH_TELEPORT_TIME, 0, 1)
+            alpha = 1 - (1 - alpha) ^ 2
+
+            local currentCF = startCF:Lerp(targetCF, alpha)
+            character:PivotTo(currentCF)
+
+            if alpha >= 1 then break end
+            task.wait()
+        end
+
+        humanoid:ChangeState(Enum.HumanoidStateType.Landed)
+    end)
+
     return true
 end
 
@@ -594,6 +679,10 @@ local function TeleportToCreature(name)
 
     TeleportCharacterTo(CFrame.new(part.Position + Vector3.new(0, height, 0)))
 end
+
+--==================================================
+-- 生物传送分页
+--==================================================
 
 Tab:Section({ Title = "单次生物传送" })
 
@@ -685,57 +774,12 @@ Tab:Toggle({
 })
 
 --==================================================
--- 地区传送
+-- 地区传送分页
 --==================================================
 
-local Areas = {
-    ["矿井入口"] = Vector3.new(853.36, 1.13, -613.38),
-    ["橡木商店"] = Vector3.new(257.82, 33.42, -508.65),
-    ["出售中心"] = Vector3.new(-15.32, 35.98, -72.42),
-    ["萌芽商店"] = Vector3.new(1216.62, 7.45, 413.20),
-    ["废品回收中心"] = Vector3.new(1201.64, 25.92, 1049.07),
-    ["钓鱼商店"] = Vector3.new(354.52, 2.10, 1564.26),
-    ["高尔夫球岛"] = Vector3.new(2904, -11.61, -14.69),
-    ["开花商店"] = Vector3.new(1623.96, 336.31, 1153.13),
-    ["星星岛武器升级点"] = Vector3.new(4721.79, 269.32, -3497.23),
-    ["骷髅王入口"] = Vector3.new(3172.89, 107.78, -7532.68),
-    ["酸性之地"] = Vector3.new(4286.35, 288.79, -5812.66),
-    ["灯塔"] = Vector3.new(-4.75, 61.30, -3325.70),
-    ["激进木屋"] = Vector3.new(-1950.82, 23.81, -2080.56),
-    ["阿伦的自动物流公司"] = Vector3.new(-1557.19, 309.52, -1642.48),
-    ["河洞入口"] = Vector3.new(-1784.97, 199.32, -43.38),
-    ["河流商店"] = Vector3.new(-2932.43, 172.31, 500.60),
-    ["缆车A"] = Vector3.new(-4262.47, 899.88, -754.95),
-    ["缆车B"] = Vector3.new(-8018.78, 870.58, -2512.48),
-    ["天文台"] = Vector3.new(-7161.47, 1803.82, -3104.28),
-    ["研究所"] = Vector3.new(-8040.11, 97.25, 2782.86),
-    ["冰仙人掌"] = Vector3.new(-4216.47, 693.70, 6838.19),
-    ["道格的挖掘"] = Vector3.new(-3769.09, 300.43, 6358.02),
-    ["冰仙人掌雪山入口"] = Vector3.new(-2789.33, 301.65, 6384.19),
-    ["爆炸矿石山洞"] = Vector3.new(-1221.70, -502.94, 6927.15),
-    ["蘑菇洞"] = Vector3.new(-3195.57, -404.17, 5876.97),
-    ["光明商店"] = Vector3.new(-288.69, 52.96, 7111.26),
-    ["二元洞穴激活入口处"] = Vector3.new(346.82, 277.16, 8731.62),
-    ["二元洞穴入口"] = Vector3.new(840.50, 69.63, 9008.65),
-    ["日落日出入口"] = Vector3.new(-4.73, -129.96, 8879.09),
-    ["日出花朵生成处"] = Vector3.new(735.73, -331.88, 9032.51),
-    ["日落花朵生成处"] = Vector3.new(792.14, -346.05, 8693.08),
-    ["经典岛屿"] = Vector3.new(-5008.42, 63.33, 9059.78),
-    ["蘑菇商店"] = Vector3.new(-2032.25, -386.11, 7033.32),
-    ["熔岩商店"] = Vector3.new(-2043.18, -209.58, 515.12),
-    ["海盗船"] = Vector3.new(2118.43, -23.15, -1256.24),
-    ["灰烬洞穴"] = Vector3.new(-6.01, -271.70, -687.44),
-    ["岩浆洞穴"] = Vector3.new(-860.06, -374.71, -463.05),
-    ["岩浆洞穴虚空入口"] = Vector3.new(-2470.96, -708.85, -115.51),
-    ["虚空树"] = Vector3.new(1701.59, -1808.25, 1435.26),
-    ["彩虹木云朵"] = Vector3.new(-483.26, 5418.11, -99)
-}
+local SmoothAreaTeleportEnabled = false
 
-local AreaNames = {}
-for name in pairs(Areas) do table.insert(AreaNames, name) end
-table.sort(AreaNames)
-
-local SelectedArea = AreaNames[1]
+AreaTab:Section({ Title = "地区传送" })
 
 AreaTab:Dropdown({
     Title = "选择地区",
@@ -744,13 +788,31 @@ AreaTab:Dropdown({
     Callback = function(value) SelectedArea = value end
 })
 
+AreaTab:Toggle({
+    Title = "✨ 开启渐变坐标传送",
+    Default = false,
+    Callback = function(value)
+        SmoothAreaTeleportEnabled = value
+        WindUI:Notify({
+            Title = "地区传送",
+            Content = value and "已开启渐变传送（平滑过渡）" or "已恢复瞬间传送",
+            Duration = 3
+        })
+    end
+})
+
 AreaTab:Button({
     Title = "📍 传送到所选地区",
     Callback = function()
-        TeleportCharacterTo(CFrame.new(Areas[SelectedArea] + Vector3.new(0, 30, 0)))
+        local targetPos = Areas[SelectedArea] + Vector3.new(0, 30, 0)
+        if SmoothAreaTeleportEnabled then
+            TeleportCharacterSmooth(targetPos)
+        else
+            TeleportCharacterTo(CFrame.new(targetPos))
+        end
         WindUI:Notify({
             Title = "地区传送",
-            Content = "已传送至：" .. SelectedArea,
+            Content = "已传送至：" .. SelectedArea .. (SmoothAreaTeleportEnabled and "（渐变）" or ""),
             Duration = 3
         })
     end
@@ -768,7 +830,7 @@ AreaTab:Button({
 })
 
 --==================================================
--- 礼物运输
+-- 礼物运输（增加渐变坐标开关）
 --==================================================
 
 local GiftLocations = {
@@ -780,16 +842,37 @@ local GiftLocations = {
     ["💧 河洞商店"] = Vector3.new(-2877, 175, 509)
 }
 
+local SmoothGiftTeleportEnabled = false
+
+GiftTab:Section({ Title = "礼物运输" })
+
+GiftTab:Toggle({
+    Title = "✨ 开启渐变坐标传送",
+    Default = false,
+    Callback = function(value)
+        SmoothGiftTeleportEnabled = value
+        WindUI:Notify({
+            Title = "礼物运输",
+            Content = value and "已开启渐变传送（平滑过渡）" or "已恢复瞬间传送",
+            Duration = 3
+        })
+    end
+})
+
 GiftTab:Section({ Title = "礼物运输目的地" })
 
 for name, position in pairs(GiftLocations) do
     GiftTab:Button({
         Title = name,
         Callback = function()
-            TeleportCharacterTo(CFrame.new(position))
+            if SmoothGiftTeleportEnabled then
+                TeleportCharacterSmooth(position + Vector3.new(0, 3, 0))
+            else
+                TeleportCharacterTo(CFrame.new(position))
+            end
             WindUI:Notify({
                 Title = "礼物运输",
-                Content = "已传送至：" .. name,
+                Content = "已传送至：" .. name .. (SmoothGiftTeleportEnabled and "（渐变）" or ""),
                 Duration = 3
             })
         end
@@ -1117,14 +1200,17 @@ local function StartFly()
         if FlyInput.up or UserInputService:IsKeyDown(Enum.KeyCode.Space) then vert = vert + 1 end
         if FlyInput.down or UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then vert = vert - 1 end
 
-        local vel = moveVec + Vector3.new(0, vert * FlySpeed, 0)
+        local targetCF = CFrame.new(hrp.Position) * cf.Rotation
+        local upDir = targetCF.UpVector
+
+        local vel = moveVec + upDir * (vert * FlySpeed)
         if vel.Magnitude > FlySpeed then
             vel = vel.Unit * FlySpeed
         end
         FlyBV.Velocity = vel
 
-        hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + camLook)
-        FlyBG.CFrame = hrp.CFrame
+        hrp.CFrame = targetCF
+        FlyBG.CFrame = targetCF
     end)
 
     return true
@@ -1135,7 +1221,7 @@ player.CharacterAdded:Connect(function()
 end)
 
 --==================================================
--- 飞行面板（fly v4 + 严格单指拖动）
+-- 飞行面板（fly v4 样式）
 --==================================================
 
 local FlyGuiRef = nil
@@ -1285,7 +1371,7 @@ local function CreateFlyGui()
     mini2.Position = UDim2.new(0, 44, -1, 57)
     mini2.Visible = false
 
-    -- 【修复】严格单指拖动：锁定 activeInput 对象本身
+    -- 严格单指拖动
     local dragging = false
     local activeInput = nil
     local dragStart = nil
@@ -1327,6 +1413,30 @@ local function CreateFlyGui()
         end
     end)
 
+    -- 穿墙辅助
+    local savedCollision = {}
+
+    local function setNoCollide(character)
+        if not character then return end
+        for _, part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                if savedCollision[part] == nil then
+                    savedCollision[part] = part.CanCollide
+                end
+                part.CanCollide = false
+            end
+        end
+    end
+
+    local function restoreCollide()
+        for part, state in pairs(savedCollision) do
+            if part and part.Parent then
+                part.CanCollide = state
+            end
+        end
+        savedCollision = {}
+    end
+
     -- 飞行开关
     onof.MouseButton1Click:Connect(function()
         if FlyEnabled then
@@ -1343,12 +1453,25 @@ local function CreateFlyGui()
         if character then
             local hrp = character:FindFirstChild("HumanoidRootPart")
             if hrp then
-                hrp.CFrame = hrp.CFrame * CFrame.new(0, 1, 0)
+                setNoCollide(character)
+                local dir
+                if FlyEnabled and workspace.CurrentCamera then
+                    dir = workspace.CurrentCamera.CFrame.UpVector
+                else
+                    dir = hrp.CFrame.UpVector
+                end
+                hrp.CFrame = hrp.CFrame + dir * 1.5
             end
         end
     end)
-    up.MouseButton1Up:Connect(function() FlyInput.up = false end)
-    up.MouseLeave:Connect(function() FlyInput.up = false end)
+    up.MouseButton1Up:Connect(function()
+        FlyInput.up = false
+        if not FlyInput.down then restoreCollide() end
+    end)
+    up.MouseLeave:Connect(function()
+        FlyInput.up = false
+        if not FlyInput.down then restoreCollide() end
+    end)
 
     -- 降落
     down.MouseButton1Down:Connect(function()
@@ -1357,12 +1480,41 @@ local function CreateFlyGui()
         if character then
             local hrp = character:FindFirstChild("HumanoidRootPart")
             if hrp then
-                hrp.CFrame = hrp.CFrame * CFrame.new(0, -1, 0)
+                setNoCollide(character)
+                local dir
+                if FlyEnabled and workspace.CurrentCamera then
+                    dir = -workspace.CurrentCamera.CFrame.UpVector
+                else
+                    dir = -hrp.CFrame.UpVector
+                end
+                hrp.CFrame = hrp.CFrame + dir * 1.5
             end
         end
     end)
-    down.MouseButton1Up:Connect(function() FlyInput.down = false end)
-    down.MouseLeave:Connect(function() FlyInput.down = false end)
+    down.MouseButton1Up:Connect(function()
+        FlyInput.down = false
+        if not FlyInput.up then restoreCollide() end
+    end)
+    down.MouseLeave:Connect(function()
+        FlyInput.down = false
+        if not FlyInput.up then restoreCollide() end
+    end)
+
+    -- 未开飞行时长按连续移动 + 微穿墙
+    task.spawn(function()
+        while main.Parent do
+            if not FlyEnabled and (FlyInput.up or FlyInput.down) then
+                local character = player.Character
+                local hrp = character and character:FindFirstChild("HumanoidRootPart")
+                if hrp then
+                    setNoCollide(character)
+                    local dir = hrp.CFrame.UpVector * ((FlyInput.up and 1 or 0) - (FlyInput.down and 1 or 0))
+                    hrp.CFrame = hrp.CFrame + dir * 1.5
+                end
+            end
+            task.wait(0.04)
+        end
+    end)
 
     -- 加速
     plus.MouseButton1Click:Connect(function()
@@ -1399,11 +1551,12 @@ local function CreateFlyGui()
     -- 关闭
     closebutton.MouseButton1Click:Connect(function()
         if FlyEnabled then StopFly() end
+        restoreCollide()
         main:Destroy()
         FlyGuiRef = nil
     end)
 
-    -- 缩起：保留 [X][T 展开][fly v4]，Frame 压成 0 高
+    -- 缩起
     mini.MouseButton1Click:Connect(function()
         up.Visible = false
         down.Visible = false
@@ -1425,7 +1578,7 @@ local function CreateFlyGui()
         Frame.Size = UDim2.new(0, 190, 0, 0)
     end)
 
-    -- 展开：恢复原布局与尺寸
+    -- 展开
     mini2.MouseButton1Click:Connect(function()
         up.Visible = true
         down.Visible = true
@@ -1570,7 +1723,7 @@ end
 
 WindUI:Notify({
     Title = "Oaklands Teleport Hub",
-    Content = "所有功能加载完成",
+    Content = "所有功能加载完成！",
     Duration = 4
 })
 
@@ -1581,7 +1734,9 @@ print("GoldenButterfly ESP 已加载")
 print("LightDarkling / Darkling(合并) ESP 已加载")
 print("Highlight ESP 已加载（透明度可调）")
 print("传送 PivotTo 修复版已加载")
-print("fly v4 飞行面板已加载（严格单指拖动）")
+print("fly v4 飞行面板已加载")
+print("地区传送渐变坐标已加载")
+print("礼物运输渐变坐标已加载")
 print("玩家传送（实时刷新）已加载")
 print("No Fog 已加载")
 print("No Shadow 已加载")
